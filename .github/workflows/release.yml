@@ -1,0 +1,43 @@
+name: Validate & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate AddOn TOC, Lua 5.1 structure, and datasets
+        run: node tools/validate_data.mjs
+
+  release:
+    needs: validate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package AddOn zip
+        run: zip -r "ForeverProfessionGuides-${GITHUB_REF_NAME}.zip" ForeverProfessionGuides
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ForeverProfessionGuides-${{ github.ref_name }}.zip
+          generate_release_notes: true

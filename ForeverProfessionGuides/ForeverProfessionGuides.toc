@@ -1,0 +1,32 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: |cffffd100Forever Profession Guides|r
+## Notes: Wowhead-inspired profession leveling guides (1-300) with cross-character bag & bank material tracking for World of Warcraft: Forever.
+## Author: ForeverProfessionGuides
+## Version: 0.1.0
+## SavedVariables: ForeverProfGuidesDB
+## SavedVariablesPerCharacter: ForeverProfGuidesCharDB
+
+Core\Compat.lua
+Core\Init.lua
+Data\Schema.lua
+Data\Alchemy.lua
+Data\Blacksmithing.lua
+Data\Enchanting.lua
+Data\Engineering.lua
+Data\Leatherworking.lua
+Data\Tailoring.lua
+Data\Cooking.lua
+Data\FirstAid.lua
+Data\Fishing.lua
+Core\Inventory.lua
+Core\SkillTracker.lua
+Core\Calculator.lua
+UI\Theme.lua
+UI\ShoppingListView.lua
+UI\StepsView.lua
+UI\RecipesView.lua
+UI\FishingView.lua
+UI\MiniTracker.lua
+UI\MinimapButton.lua
+UI\MainFrame.lua

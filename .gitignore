@@ -1,0 +1,16 @@
+# Local Wowhead exports / reference HTML (Phase 0) & original raw notes
+reference_guides/
+This project will be a World of War.txt
+
+# Release artifacts
+dist/
+*.zip
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.tmp
+
+# Tooling caches
+__pycache__/
+node_modules/
