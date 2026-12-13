@@ -152,7 +152,10 @@ function MiniTracker:Refresh()
 
     local rank = ns.SkillTracker and ns.SkillTracker:GetSkill(prof.id) or 0
     local startSkill = (ns.MainFrame and ns.MainFrame.GetStartSkill and ns.MainFrame:GetStartSkill()) or math.max(1, rank)
-    local targetSkill = (charDB and charDB.targetSkill) or 300
+    local targetSkill = (ns.MainFrame and ns.MainFrame.GetTargetSkill and ns.MainFrame:GetTargetSkill(prof.id)) or 300
+    if targetSkill < startSkill then
+        targetSkill = math.min(300, startSkill)
+    end
 
     f.title:SetText(string.format("%s (%d/%d)", prof.name, rank > 0 and rank or startSkill, targetSkill))
 

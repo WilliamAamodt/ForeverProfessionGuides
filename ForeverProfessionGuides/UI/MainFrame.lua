@@ -12,7 +12,6 @@ local frame = nil
 local activeProfKey = nil
 local activeView = "shopping" -- "steps" | "shopping" | "recipes"
 local customStartSkill = nil
-local customTargetSkill = 300
 local selectedFaction = nil
 local tradeSkillHooked = false
 
@@ -51,6 +50,31 @@ function MainFrame:SetStartSkill(val)
     ns:FireCallback("UI_STATE_CHANGED")
 end
 
+-- Target skill is remembered per profession in ForeverProfGuidesCharDB.targetSkills.
+function MainFrame:GetTargetSkill(profKey)
+    profKey = profKey or self:GetActiveProfessionKey()
+    local charDB = ns.GetCharDB and ns:GetCharDB()
+    local saved = charDB and charDB.targetSkills and charDB.targetSkills[profKey]
+    return math.max(1, math.min(300, math.floor(tonumber(saved) or 300)))
+end
+
+function MainFrame:SetTargetSkill(val)
+    local v = math.max(1, math.min(300, math.floor(tonumber(val) or 300)))
+    local charDB = ns.GetCharDB and ns:GetCharDB()
+    if charDB then
+        charDB.targetSkills = charDB.targetSkills or {}
+        charDB.targetSkills[self:GetActiveProfessionKey()] = v
+    end
+    ns:FireCallback("UI_STATE_CHANGED")
+end
+
+-- Resets the Skill box to the logged-in character's trained rank (Target is left alone).
+function MainFrame:UseCharacterSkill()
+    local rank = ns.SkillTracker and ns.SkillTracker:GetSkill(self:GetActiveProfessionKey()) or 0
+    customStartSkill = math.max(1, rank)
+    ns:FireCallback("UI_STATE_CHANGED")
+end
+
 function MainFrame:SelectProfession(profKey, resetSkillToTrained)
     if not ns.Schema:GetProfession(profKey) then
         return
@@ -63,10 +87,6 @@ function MainFrame:SelectProfession(profKey, resetSkillToTrained)
     if resetSkillToTrained ~= false then
         local rank = ns.SkillTracker and ns.SkillTracker:GetSkill(profKey) or 0
         customStartSkill = math.max(1, rank)
-        customTargetSkill = 300
-        if charDB then
-            charDB.targetSkill = 300
-        end
     end
     ns:FireCallback("UI_STATE_CHANGED")
 end
@@ -324,7 +344,9 @@ local function createMainFrame()
     end
 
     -- Skill & Target inputs
-    local function createNumBox(labelTxt, anchorTarget, xOff)
+    -- Values apply on Enter, Tab, or clicking away; Escape reverts. Focusing selects the
+    -- existing text so typing replaces it (3-digit limit would otherwise drop keystrokes).
+    local function createNumBox(labelTxt, anchorTarget, xOff, tooltipTitle, tooltipBody, onApply)
         local lbl = toolbar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         lbl:SetPoint("LEFT", anchorTarget, "RIGHT", xOff, 0)
         lbl:SetText(labelTxt)
@@ -339,44 +361,81 @@ local function createMainFrame()
         box:SetJustifyH("CENTER")
         box:SetFontObject("GameFontHighlightSmall")
         Theme:ApplyBackdrop(box, Theme.Colors.canvasBg, Theme.Colors.border, 1)
+
+        box:SetScript("OnEditFocusGained", function(self)
+            self.reverting = false
+            self:HighlightText()
+            Theme:ApplyBackdrop(self, Theme.Colors.canvasBg, Theme.Colors.blue, 1)
+        end)
+        box:SetScript("OnEditFocusLost", function(self)
+            self:HighlightText(0, 0)
+            Theme:ApplyBackdrop(self, Theme.Colors.canvasBg, Theme.Colors.border, 1)
+            if self.reverting then
+                self.reverting = false
+                MainFrame:Refresh()
+                return
+            end
+            local v = tonumber(self:GetText())
+            if v then
+                onApply(v)
+            else
+                MainFrame:Refresh()
+            end
+        end)
+        box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+        box:SetScript("OnTabPressed", function(self) self:ClearFocus() end)
+        box:SetScript("OnEscapePressed", function(self)
+            self.reverting = true
+            self:ClearFocus()
+        end)
+        box:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine(tooltipTitle, 1, 0.82, 0)
+            GameTooltip:AddLine(tooltipBody, 0.9, 0.92, 0.95, true)
+            GameTooltip:AddLine("Type a number and press Enter (Esc cancels).", 0.6, 0.64, 0.7, true)
+            GameTooltip:Show()
+        end)
+        box:SetScript("OnLeave", function() GameTooltip:Hide() end)
         return box
     end
 
     local anchorRightOfProfs = f.profButtons[profList[#profList].id]
-    local skillBox = createNumBox("Skill", anchorRightOfProfs, 16)
-    local targetBox = createNumBox("Target", skillBox, 10)
+    local skillBox = createNumBox("Skill", anchorRightOfProfs, 16,
+        "Starting Skill",
+        "The skill level to plan from. Defaults to your character's current rank.",
+        function(v) MainFrame:SetStartSkill(v) end)
+    local targetBox = createNumBox("Target", skillBox, 10,
+        "Target Skill",
+        "The skill level to plan up to. Steps and the Shopping List only count materials needed to reach this level. Saved per profession.",
+        function(v) MainFrame:SetTargetSkill(v) end)
 
-    local function applyBoxes()
-        local s = tonumber(skillBox:GetText()) or 1
-        local t = tonumber(targetBox:GetText()) or 300
-        customStartSkill = math.max(1, math.min(299, s))
-        customTargetSkill = math.max(customStartSkill, math.min(300, t))
-        local charDB = ns:GetCharDB()
-        if charDB then
-            charDB.targetSkill = customTargetSkill
-            charDB.customStartSkill = customStartSkill
-        end
+    local mySkillBtn = Theme:CreateButton(toolbar, 60, 24, "My Skill", "default")
+    mySkillBtn:SetPoint("LEFT", targetBox, "RIGHT", 8, 0)
+    mySkillBtn:SetScript("OnClick", function()
+        skillBox.reverting = true
         skillBox:ClearFocus()
         targetBox:ClearFocus()
-        ns:FireCallback("UI_STATE_CHANGED")
-    end
-
-    skillBox:SetScript("OnEnterPressed", applyBoxes)
-    targetBox:SetScript("OnEnterPressed", applyBoxes)
-
-    local syncBtn = Theme:CreateButton(toolbar, 46, 24, "Sync", "default")
-    syncBtn:SetPoint("LEFT", targetBox, "RIGHT", 8, 0)
-    syncBtn:SetScript("OnClick", function()
-        local rank = ns.SkillTracker and ns.SkillTracker:GetSkill(MainFrame:GetActiveProfessionKey()) or 0
-        customStartSkill = math.max(1, rank)
-        customTargetSkill = 300
-        if ns.GetCharDB then
-            ns:GetCharDB().targetSkill = 300
-        end
-        skillBox:ClearFocus()
-        targetBox:ClearFocus()
-        ns:FireCallback("UI_STATE_CHANGED")
+        MainFrame:UseCharacterSkill()
     end)
+    mySkillBtn:HookScript("OnEnter", function(self)
+        local key = MainFrame:GetActiveProfessionKey()
+        local prof = ns.Schema:GetProfession(key)
+        local rank, maxRank, isTrained = ns.SkillTracker and ns.SkillTracker:GetSkill(key)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:ClearLines()
+        GameTooltip:AddLine("Use My Current Skill", 1, 0.82, 0)
+        if isTrained then
+            GameTooltip:AddLine(string.format("Set Skill to this character's %s rank (%d / %d).",
+                prof and prof.name or key, rank or 0, maxRank or 0), 0.9, 0.92, 0.95, true)
+        else
+            GameTooltip:AddLine(string.format("%s is not trained on this character, so Skill resets to 1.",
+                prof and prof.name or key), 0.9, 0.92, 0.95, true)
+        end
+        GameTooltip:AddLine("Your Target is not changed.", 0.6, 0.64, 0.7, true)
+        GameTooltip:Show()
+    end)
+    mySkillBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- Faction segmented toggle on right
     local btnHorde = Theme:CreateButton(toolbar, 56, 24, "Horde", "default")
@@ -551,7 +610,7 @@ function MainFrame:Refresh()
     local settings = ns:GetSettings()
     local charDB = ns:GetCharDB()
     local startSkill = self:GetStartSkill()
-    local targetSkill = customTargetSkill or (charDB and charDB.targetSkill) or 300
+    local targetSkill = self:GetTargetSkill(profKey)
     if targetSkill < startSkill then
         targetSkill = math.min(300, startSkill)
     end

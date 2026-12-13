@@ -25,7 +25,7 @@ local DEFAULT_DB = {
 
 local DEFAULT_CHAR_DB = {
     selectedProfession = nil,
-    targetSkill = 300,
+    targetSkills = {}, -- [profKey] = target skill level (defaults to 300)
     mode = "remaining", -- "remaining" | "full"
     customStartSkill = 1,
     stepOverrides = {}, -- [profKey] = { [stepIndex] = altSpellId }
